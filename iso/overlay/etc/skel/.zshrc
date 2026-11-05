@@ -32,14 +32,15 @@ fi
 unset _pertisk_plain _pertisk_tty
 
 export ZSH="${ZSH:-/usr/share/oh-my-zsh}"
+export ZSH_CUSTOM="${ZSH_CUSTOM:-$ZSH/custom}"
+export POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true
 ZSH_THEME="powerlevel10k/powerlevel10k"
-plugins=(git)
+# Same plugin set as pertisk-kube-app host Terminal.
+plugins=(git zsh-autosuggestions zsh-syntax-highlighting)
 
 DISABLE_AUTO_UPDATE="true"
 DISABLE_UPDATE_PROMPT="true"
 ZSH_DISABLE_COMPFIX="true"
-# Do not auto-start the wizard; the overlay already has a configured ~/.p10k.zsh.
-POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true
 
 if [[ -f "$ZSH/oh-my-zsh.sh" ]]; then
   source "$ZSH/oh-my-zsh.sh"
@@ -48,10 +49,17 @@ else
   PROMPT='%F{cyan}%n@%m%f %F{yellow}%~%f %# '
 fi
 
-[[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]] \
-  && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
-[[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] \
-  && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+# Debian package fallback when OMZ custom plugins were not cloned (offline image).
+[[ -d "$ZSH_CUSTOM/plugins/zsh-autosuggestions" ]] \
+  || { [[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]] \
+       && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh; }
+[[ -d "$ZSH_CUSTOM/plugins/zsh-syntax-highlighting" ]] \
+  || { [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] \
+       && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; }
+
+setopt HIST_IGNORE_DUPS
+setopt HIST_IGNORE_SPACE
+setopt HIST_FIND_NO_DUPS
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh

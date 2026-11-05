@@ -39,24 +39,31 @@ fn spawn_shell() -> Result<ShellSession, String> {
             pixel_height: 0,
         })
         .map_err(|err| format!("open pty: {err}"))?;
-    let mut cmd = CommandBuilder::new(shell_bin());
+
+    let home = if Path::new("/root").is_dir() {
+        "/root".to_string()
+    } else {
+        std::env::var("HOME").unwrap_or_else(|_| "/root".to_string())
+    };
+    let shell = shell_bin();
+    let path = host_shell_path(&home);
+
+    // Match pertisk-kube-app host Terminal: interactive login shell so
+    // Oh My Zsh / Powerlevel10k startup files load.
+    let mut cmd = CommandBuilder::new(&shell);
     cmd.arg("-i");
     cmd.arg("-l");
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("LANG", "C.UTF-8");
     cmd.env("LC_ALL", "C.UTF-8");
-    cmd.env("SHELL", shell_bin());
+    cmd.env("HOME", &home);
+    cmd.env("SHELL", &shell);
+    cmd.env("PATH", path);
     cmd.env("ZSH", "/usr/share/oh-my-zsh");
     cmd.env("POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD", "true");
-    cmd.env("POWERLEVEL9K_INSTANT_PROMPT", "off");
-    cmd.env(
-        "PATH",
-        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-    );
-    if Path::new("/root").is_dir() {
-        cmd.cwd("/root");
-        cmd.env("HOME", "/root");
+    cmd.cwd(&home);
+    if home == "/root" {
         cmd.env("USER", "root");
         cmd.env("LOGNAME", "root");
     }
@@ -80,7 +87,53 @@ fn spawn_shell() -> Result<ShellSession, String> {
     })
 }
 
-fn shell_bin() -> &'static str {
+fn append_unique_path(paths: &mut Vec<String>, value: String) {
+    if value.trim().is_empty() {
+        return;
+    }
+    if !paths.iter().any(|existing| existing == &value) {
+        paths.push(value);
+    }
+}
+
+/// PATH for the web host shell (aligned with pertisk-kube-app).
+fn host_shell_path(home: &str) -> String {
+    let mut entries = Vec::<String>::new();
+
+    if let Ok(existing_path) = std::env::var("PATH") {
+        for entry in existing_path
+            .split(':')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+        {
+            append_unique_path(&mut entries, entry.to_string());
+        }
+    }
+
+    for entry in [
+        format!("{home}/.local/bin"),
+        format!("{home}/.cargo/bin"),
+        "/usr/local/sbin".to_string(),
+        "/usr/local/bin".to_string(),
+        "/usr/sbin".to_string(),
+        "/usr/bin".to_string(),
+        "/sbin".to_string(),
+        "/bin".to_string(),
+    ] {
+        append_unique_path(&mut entries, entry);
+    }
+
+    entries.join(":")
+}
+
+/// Prefer `$SHELL` when set (kube-app), otherwise zsh → bash → sh.
+fn shell_bin() -> String {
+    if let Ok(shell) = std::env::var("SHELL") {
+        let trimmed = shell.trim();
+        if !trimmed.is_empty() && Path::new(trimmed).is_file() {
+            return trimmed.to_string();
+        }
+    }
     [
         "/bin/zsh",
         "/usr/bin/zsh",
@@ -92,6 +145,7 @@ fn shell_bin() -> &'static str {
     .into_iter()
     .find(|path| Path::new(path).is_file())
     .unwrap_or("/bin/sh")
+    .to_string()
 }
 
 pub(crate) enum PtyIn {
@@ -225,11 +279,18 @@ mod tests {
     fn shell_bin_exists() {
         let bin = shell_bin();
         assert!(
-            Path::new(bin).is_file() || bin == "/bin/sh",
+            Path::new(&bin).is_file() || bin == "/bin/sh",
             "shell binary missing: {bin}"
         );
-        if Path::new("/bin/zsh").is_file() {
+        if std::env::var_os("SHELL").is_none() && Path::new("/bin/zsh").is_file() {
             assert_eq!(bin, "/bin/zsh");
         }
+    }
+
+    #[test]
+    fn host_shell_path_includes_system_bins() {
+        let path = super::host_shell_path("/root");
+        assert!(path.contains("/usr/bin"), "{path}");
+        assert!(path.contains("/root/.local/bin"), "{path}");
     }
 }

@@ -11,6 +11,7 @@ ConditionPathExists=!/etc/pertisk/needs-setup
 Type=simple
 Environment=PERTISK_HOME=/var/lib/pertisk
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=SHELL=/bin/zsh
 EnvironmentFile=-/etc/pertisk/daemon.env
 # Missing KVM must not block the web UI; guests will fail until SVM/VT-x is on.
 ExecStartPre=-/usr/sbin/pertisk-kvm-check

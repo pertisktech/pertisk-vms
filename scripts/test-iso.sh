@@ -278,6 +278,13 @@ grep -q '^[[:space:]]*zsh$' "$ROOT/iso/mkosi.conf" \
   || { echo "FAIL skel zsh/p10k"; fail=1; }
 grep -q 'powerlevel10k/powerlevel10k' "$OVERLAY/etc/skel/.zshrc" \
   || { echo "FAIL zsh Powerlevel10k theme"; fail=1; }
+grep -q 'zsh-autosuggestions' "$OVERLAY/etc/skel/.zshrc" \
+  || { echo "FAIL zsh autosuggestions plugin"; fail=1; }
+grep -q 'Environment=SHELL=/bin/zsh' \
+  "$OVERLAY/usr/lib/systemd/system/pertiskd.service" \
+  || { echo "FAIL pertiskd SHELL=/bin/zsh"; fail=1; }
+grep -q 'zsh-autosuggestions.git' "$OVERLAY/usr/sbin/pertisk-zsh-setup" \
+  || { echo "FAIL pertisk-zsh-setup must clone autosuggestions"; fail=1; }
 grep -q 'exec /bin/zsh -l' "$OVERLAY/usr/sbin/pertisk-console" \
   || { echo "FAIL console must exec zsh"; fail=1; }
 grep -q 'pertisk-zsh-setup' "$ROOT/iso/mkosi.finalize.chroot" \
