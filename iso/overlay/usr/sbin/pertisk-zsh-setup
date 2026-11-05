@@ -1,6 +1,8 @@
 #!/bin/bash
-# Idempotent Oh My Zsh + Powerlevel10k for the node host shell (UI, SSH, HDMI).
-# Does not fail the image or firstboot if GitHub is unreachable.
+# Idempotent Oh My Zsh + Powerlevel10k for the Pertisk *node host* only
+# (root/admin SSH, HDMI console, TUI). Guest disks are never touched — do not
+# call this from guest inject / cloud-init.
+# Soft-fails when GitHub is unreachable so firstboot still completes.
 set -u
 
 ZSH_DIR="${ZSH_DIR:-/usr/share/oh-my-zsh}"
@@ -11,20 +13,43 @@ export GIT_TERMINAL_PROMPT=0
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-pkg_ok() { dpkg -s "$1" >/dev/null 2>&1; }
+pkg_ok() {
+  local pkg="$1"
+  if have rpm; then
+    rpm -q "$pkg" >/dev/null 2>&1 && return 0
+  fi
+  if have dpkg; then
+    dpkg -s "$pkg" >/dev/null 2>&1 && return 0
+  fi
+  return 1
+}
 
 install_pkg() {
   local pkg="$1"
   pkg_ok "$pkg" && return 0
-  have apt-get || return 1
-  apt-get -o Dpkg::Use-Pty=0 install -y --no-install-recommends "$pkg"
+  if have dnf; then
+    dnf install -y --setopt=install_weak_deps=False "$pkg"
+    return $?
+  fi
+  if have yum; then
+    yum install -y "$pkg"
+    return $?
+  fi
+  if have apt-get; then
+    apt-get -o Dpkg::Use-Pty=0 install -y --no-install-recommends "$pkg"
+    return $?
+  fi
+  return 1
 }
 
-if have apt-get; then
-  for pkg in zsh git zsh-autosuggestions zsh-syntax-highlighting fonts-powerline; do
-    install_pkg "$pkg" || echo "pertisk-zsh-setup: skipped package $pkg" >&2
-  done
-fi
+# zsh + git are enough; autosuggestions/syntax-highlighting come from OMZ clones
+# (and optionally from distro packages when present).
+for pkg in zsh git; do
+  install_pkg "$pkg" || echo "pertisk-zsh-setup: skipped package $pkg" >&2
+done
+for pkg in zsh-autosuggestions zsh-syntax-highlighting fonts-powerline; do
+  install_pkg "$pkg" 2>/dev/null || true
+done
 
 git_clone() {
   local url="$1" dest="$2"
@@ -49,7 +74,6 @@ if [[ -d "$ZSH_DIR" ]]; then
   if ! git_clone https://github.com/romkatv/powerlevel10k.git "$P10K_DIR"; then
     echo "pertisk-zsh-setup: powerlevel10k not cloned (git missing or GitHub unreachable)" >&2
   fi
-  # Match pertisk-kube-app Oh My Zsh plugin layout.
   if ! git_clone https://github.com/zsh-users/zsh-autosuggestions.git \
       "$ZSH_DIR/custom/plugins/zsh-autosuggestions"; then
     echo "pertisk-zsh-setup: zsh-autosuggestions plugin not cloned" >&2
@@ -75,11 +99,14 @@ install_dots() {
   copy_dot "$SKEL/.p10k.zsh" "$dest/.p10k.zsh"
 }
 
+# Host accounts only — never walk guest mount points.
 install_dots /root
 install_dots /etc/skel
 if id -u admin >/dev/null 2>&1; then
   admin_home="$(getent passwd admin | cut -d: -f6)"
-  install_dots "${admin_home:-/home/admin}"
+  case "${admin_home:-}" in
+    /home/*|/root) install_dots "$admin_home" ;;
+  esac
 fi
 
 zsh_bin=""
@@ -89,13 +116,29 @@ elif [[ -x /usr/bin/zsh ]]; then
   zsh_bin=/usr/bin/zsh
 fi
 
+set_shell() {
+  local user="$1"
+  [[ -n "$zsh_bin" ]] || return 0
+  if have chsh; then
+    chsh -s "$zsh_bin" "$user" >/dev/null 2>&1 && return 0
+  fi
+  usermod -s "$zsh_bin" "$user" >/dev/null 2>&1 || true
+}
+
 if [[ -n "$zsh_bin" ]]; then
-  chsh -s "$zsh_bin" root >/dev/null 2>&1 || true
+  set_shell root
   if id -u admin >/dev/null 2>&1; then
-    chsh -s "$zsh_bin" admin >/dev/null 2>&1 || true
+    set_shell admin
   fi
   if [[ -f /etc/adduser.conf ]]; then
     sed -i 's|^DSHELL=.*|DSHELL=/bin/zsh|' /etc/adduser.conf >/dev/null 2>&1 || true
+  fi
+  if [[ -f /etc/default/useradd ]]; then
+    if grep -q '^SHELL=' /etc/default/useradd 2>/dev/null; then
+      sed -i 's|^SHELL=.*|SHELL=/bin/zsh|' /etc/default/useradd >/dev/null 2>&1 || true
+    else
+      printf 'SHELL=/bin/zsh\n' >>/etc/default/useradd
+    fi
   fi
 fi
 

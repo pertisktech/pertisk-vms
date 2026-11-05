@@ -289,6 +289,22 @@ grep -q 'exec /bin/zsh -l' "$OVERLAY/usr/sbin/pertisk-console" \
   || { echo "FAIL console must exec zsh"; fail=1; }
 grep -q 'pertisk-zsh-setup' "$ROOT/iso/mkosi.finalize.chroot" \
   || { echo "FAIL mkosi finalize must run zsh setup"; fail=1; }
+grep -q 'pertisk-zsh-setup' "$ROOT/scripts/build-rpm.sh" \
+  || { echo "FAIL Alma RPM must ship pertisk-zsh-setup"; fail=1; }
+grep -q '/etc/skel/.zshrc' "$ROOT/packaging/rpm/pertisk-vms.spec" \
+  || { echo "FAIL Alma RPM must ship host .zshrc skel"; fail=1; }
+grep -q '^Requires:[[:space:]]*zsh$' "$ROOT/packaging/rpm/pertisk-vms.spec" \
+  || { echo "FAIL Alma RPM must require zsh"; fail=1; }
+grep -q 'dnf install' "$OVERLAY/usr/sbin/pertisk-zsh-setup" \
+  || { echo "FAIL pertisk-zsh-setup must support Alma dnf"; fail=1; }
+grep -q 'Guest disks are never touched\|guest VMs do not\|Guests are never touched' \
+  "$OVERLAY/usr/sbin/pertisk-zsh-setup" \
+  || { echo "FAIL pertisk-zsh-setup must document host-only scope"; fail=1; }
+if grep -qiE 'oh-my-zsh|powerlevel10k|pertisk-zsh-setup' \
+  "$ROOT/crates/pertisk-storage/src/inject.rs"; then
+  echo "FAIL guest inject must not install host zsh theme"
+  fail=1
+fi
 [[ -f "$OVERLAY/etc/hosts" ]] && grep -q '127.0.0.1' "$OVERLAY/etc/hosts" \
   || { echo "FAIL overlay /etc/hosts must have localhost"; fail=1; }
 grep -q 'pertisk-fix-hosts' "$OVERLAY/usr/sbin/pertisk-firstboot" \

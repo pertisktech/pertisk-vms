@@ -16,9 +16,9 @@ if [[ -z "${_pertisk_plain:-}" && -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-insta
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
-# Pertisk Vms host shell: Oh My Zsh + Powerlevel10k
-# Prompt style is the shipped ~/.p10k.zsh (from `p10k configure`). Re-run that
-# only to change the look; image/deploy copies this file so the wizard is reused.
+# Pertisk Vms *node host* shell: Oh My Zsh + Powerlevel10k.
+# Guest VMs do not receive this config. Prompt style is the shipped ~/.p10k.zsh
+# (from `p10k configure`); re-run that only to change the look.
 
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 

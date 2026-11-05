@@ -14,10 +14,13 @@ Requires:       iptables
 Requires:       openssh-server
 Requires:       NetworkManager
 Requires:       /usr/bin/ssh-keygen
+Requires:       zsh
+Requires:       git
 
 %description
 Pertisk Vms node appliance: pertiskd HTTP/TLS API, CLI, TUI, Cloud Hypervisor
-binary, and systemd units for first boot and networking.
+binary, and systemd units for first boot and networking. Root/admin on the
+node use Oh My Zsh + Powerlevel10k; guest VMs are unaffected.
 
 %install
 # Populated by scripts/build-rpm.sh into the rpmbuild BUILDROOT.
@@ -41,6 +44,9 @@ cp -a %{_sourcedir}/payload/. %{buildroot}/
 /usr/sbin/pertisk-sync-nodename
 /usr/sbin/pertisk-fix-hosts
 /usr/sbin/pertisk-fix-dns
+/usr/sbin/pertisk-zsh-setup
+/etc/skel/.zshrc
+/etc/skel/.p10k.zsh
 /usr/lib/systemd/system/pertiskd.service
 /usr/lib/systemd/system/pertisk-firstboot.service
 /usr/lib/systemd/system/pertisk-net.service
@@ -86,6 +92,10 @@ EOF
 # Mark disk already installed so firstboot never runs live→NVMe copy.
 mkdir -p /var/lib/pertisk
 touch /var/lib/pertisk/.installed-to-disk 2>/dev/null || true
+# Host shell only (root/admin). Soft-fails offline; firstboot retries later.
+if [ -x /usr/sbin/pertisk-zsh-setup ]; then
+  /usr/sbin/pertisk-zsh-setup >/dev/null 2>&1 || true
+fi
 exit 0
 
 %preun
