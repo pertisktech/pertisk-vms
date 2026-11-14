@@ -76,6 +76,7 @@ install -d \
   "$PAYLOAD/usr/lib/systemd/system" \
   "$PAYLOAD/usr/lib/systemd/system-preset" \
   "$PAYLOAD/etc/pertisk" \
+  "$PAYLOAD/etc/skel" \
   "$PAYLOAD/etc/modules-load.d" \
   "$PAYLOAD/etc/ssh/sshd_config.d" \
   "$PAYLOAD/etc/NetworkManager/conf.d" \
@@ -91,9 +92,13 @@ install -m 644 "$FIRMWARE" "$PAYLOAD/usr/lib/cloud-hypervisor/hypervisor-fw"
 
 for s in pertisk-firstboot pertisk-kvm-check pertisk-host-bridge pertisk-bootfix \
          pertisk-net pertisk-console pertisk-setup pertisk-sync-nodename \
-         pertisk-fix-hosts pertisk-fix-dns; do
+         pertisk-fix-hosts pertisk-fix-dns pertisk-zsh-setup; do
   install -m 755 "$OVERLAY/usr/sbin/$s" "$PAYLOAD/usr/sbin/$s"
 done
+
+# Host root/admin shell (Oh My Zsh + Powerlevel10k). Guests do not get these.
+install -m 644 "$OVERLAY/etc/skel/.zshrc" "$PAYLOAD/etc/skel/.zshrc"
+install -m 644 "$OVERLAY/etc/skel/.p10k.zsh" "$PAYLOAD/etc/skel/.p10k.zsh"
 
 for u in pertiskd.service pertisk-firstboot.service pertisk-net.service \
          pertisk-bootfix.service pertisk-setup.service; do
