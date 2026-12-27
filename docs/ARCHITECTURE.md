@@ -5,7 +5,7 @@ Pertisk is a Proxmox-like KVM control plane. Each hypervisor runs **`pertiskd`**
 | Surface | Bind | Notes |
 | --- | --- | --- |
 | HTTP API + UI | `0.0.0.0:7480` | Cluster heartbeats use this URL (`peer_url`) |
-| HTTPS API + UI | `0.0.0.0:7443` | Self-signed cert; join from the UI typically uses this |
+| HTTPS API + UI | `0.0.0.0:7443` TCP + UDP | Self-signed cert; HTTP/1.1 + HTTP/2 on TCP, HTTP/3 (QUIC) on UDP. Join from the UI typically uses this |
 | Home | `/var/lib/pertisk` (appliance) or `~/.pertisk` | Config, state, volumes, TLS |
 
 Writes require **majority quorum**. A node that loses quorum **fences** (stops local guests) so the majority can HA-restart them.

@@ -176,6 +176,7 @@ open_firewall() {
   if command -v firewall-cmd >/dev/null 2>&1; then
     firewall-cmd --permanent --add-service=ssh 2>/dev/null || true
     firewall-cmd --permanent --add-port=7443/tcp 2>/dev/null || true
+    firewall-cmd --permanent --add-port=7443/udp 2>/dev/null || true
     firewall-cmd --permanent --add-port=7480/tcp 2>/dev/null || true
     firewall-cmd --reload 2>/dev/null || true
   fi

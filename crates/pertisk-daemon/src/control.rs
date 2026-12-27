@@ -176,7 +176,11 @@ impl ControlStore {
         }
     }
 
-    pub fn update_user(&self, id: &str, req: UpdateUserRequest) -> Result<UserRecord, ControlError> {
+    pub fn update_user(
+        &self,
+        id: &str,
+        req: UpdateUserRequest,
+    ) -> Result<UserRecord, ControlError> {
         let username = req
             .username
             .as_ref()

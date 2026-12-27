@@ -1919,10 +1919,9 @@ async fn delete_user(
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, DaemonError> {
     if id == actor.id {
-        return Err(crate::control::ControlError::Message(
-            "cannot delete your own account".into(),
-        )
-        .into());
+        return Err(
+            crate::control::ControlError::Message("cannot delete your own account".into()).into(),
+        );
     }
     service.delete_user(&id)?;
     let _ = service.audit(&actor.username, "user.delete", Some(&id));
@@ -2473,7 +2472,7 @@ mod tests {
         let rustls = axum_server::tls_rustls::RustlsConfig::from_pem_file(&cert, &key)
             .await
             .expect("load pem");
-        let app = router(svc);
+        let app = crate::http3::with_alt_svc(router(svc), addr.port());
         tokio::spawn(async move {
             axum_server::from_tcp_rustls(listener, rustls)
                 .expect("tls listener")
@@ -2494,6 +2493,15 @@ mod tests {
             {
                 Ok(res) => {
                     assert_eq!(res.status(), reqwest::StatusCode::OK);
+                    let alt = res
+                        .headers()
+                        .get(reqwest::header::ALT_SVC)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    assert!(
+                        alt.contains("h3="),
+                        "https must advertise HTTP/3, got Alt-Svc {alt:?}"
+                    );
                     return;
                 }
                 Err(err) => {
