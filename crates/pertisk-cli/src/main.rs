@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use pertisk_api::{
     AuditEvent, ChangePasswordRequest, CreateUserRequest, CreateVmRequest, LoginRequest, Role,
-    TaskRecord, TokenResponse, UserRecord,
+    TaskRecord, TokenResponse, UpdateUserRequest, UserRecord,
 };
 use pertisk_types::{
     AddRepositoryRequest, AptActionResult, AptRepository, AttachDiskRequest, AttachIsoRequest,
@@ -120,6 +120,14 @@ enum UserCommand {
         password: String,
         #[arg(long, default_value = "operator")]
         role: String,
+    },
+    /// Update username and/or role (admin).
+    Update {
+        id: String,
+        #[arg(long, short)]
+        username: Option<String>,
+        #[arg(long)]
+        role: Option<String>,
     },
     #[command(name = "rm")]
     Remove {
@@ -941,6 +949,27 @@ async fn run() -> Result<()> {
                         password,
                         role,
                     },
+                )
+                .await?;
+                println!("{} {} {}", user.id, user.username, user.role);
+            }
+            UserCommand::Update {
+                id,
+                username,
+                role,
+            } => {
+                if username.is_none() && role.is_none() {
+                    bail!("provide --username and/or --role");
+                }
+                let role = role
+                    .map(|value| value.parse::<Role>())
+                    .transpose()
+                    .map_err(|err| anyhow::anyhow!("{err}"))?;
+                let user: UserRecord = patch_json(
+                    &client,
+                    &cli.url,
+                    &format!("/v1/users/{id}"),
+                    &UpdateUserRequest { username, role },
                 )
                 .await?;
                 println!("{} {} {}", user.id, user.username, user.role);

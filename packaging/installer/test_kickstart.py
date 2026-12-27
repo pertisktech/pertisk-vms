@@ -55,7 +55,7 @@ def main():
         "file:///run/pertisk-repo",
         "/run/pertisk/admin.pass",
         "/run/pertisk/join.url",
-        "7443:tcp,7480:tcp",
+        "7443:tcp,7443:udp,7480:tcp",
     ):
         if needle not in ks:
             fail(f"missing {needle}")

@@ -69,6 +69,12 @@ cp -a %{_sourcedir}/payload/. %{buildroot}/
 
 %post
 # Alma: sshd unit name; enable Pertisk stack.
+if command -v firewall-cmd >/dev/null 2>&1; then
+  firewall-cmd --permanent --add-port=7443/tcp >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-port=7443/udp >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-port=7480/tcp >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+fi
 if command -v systemctl >/dev/null 2>&1; then
   systemctl enable NetworkManager.service >/dev/null 2>&1 || true
   systemctl enable sshd.service >/dev/null 2>&1 || true

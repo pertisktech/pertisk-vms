@@ -18,7 +18,7 @@ timezone Etc/UTC --utc
 url --url="https://repo.almalinux.org/almalinux/10/BaseOS/x86_64/os/"
 repo --name=alma-appstream --baseurl="https://repo.almalinux.org/almalinux/10/AppStream/x86_64/os/"
 repo --name=pertisk --baseurl=file:///run/pertisk-repo --cost=1
-firewall --enabled --service=ssh --port=7443:tcp,7480:tcp
+firewall --enabled --service=ssh --port=7443:tcp,7443:udp,7480:tcp
 selinux --permissive
 firstboot --disable
 reboot
@@ -170,10 +170,12 @@ fi
 if command -v firewall-offline-cmd >/dev/null 2>&1; then
   firewall-offline-cmd --add-service=ssh || true
   firewall-offline-cmd --add-port=7443/tcp || true
+  firewall-offline-cmd --add-port=7443/udp || true
   firewall-offline-cmd --add-port=7480/tcp || true
 elif command -v firewall-cmd >/dev/null 2>&1; then
   firewall-cmd --offline --add-service=ssh || true
   firewall-cmd --offline --add-port=7443/tcp || true
+  firewall-cmd --offline --add-port=7443/udp || true
   firewall-cmd --offline --add-port=7480/tcp || true
 fi
 

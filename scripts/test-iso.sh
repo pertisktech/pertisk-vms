@@ -202,7 +202,7 @@ grep -q 'com_redhat_kdump --disable' "$ROOT/packaging/kickstart/pertisk-node.ks"
 grep -q 'crashkernel=no' "$ROOT/packaging/kickstart/pertisk-node.ks" \
   || { echo "FAIL kickstart bootloader must set crashkernel=no"; fail=1; }
 
-grep -q '7443:tcp,7480:tcp' "$ROOT/packaging/kickstart/pertisk-node.ks" \
+grep -q '7443:tcp,7443:udp,7480:tcp' "$ROOT/packaging/kickstart/pertisk-node.ks" \
   || { echo "FAIL kickstart firewall must open Pertisk UI ports"; fail=1; }
 grep -q '^qemu-kvm$' "$ROOT/packaging/kickstart/pertisk-node.ks" \
   || { echo "FAIL kickstart must install qemu-kvm for the qemu VMM driver"; fail=1; }

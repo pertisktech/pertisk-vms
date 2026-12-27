@@ -5,6 +5,7 @@ mod console;
 mod control;
 mod guest_ssh;
 mod http;
+pub(crate) mod http3;
 mod metrics;
 mod notify;
 mod service;
@@ -82,7 +83,7 @@ pub async fn bind_and_serve(
         tracing::info!(
             listen = %tls.listen,
             cert = %tls.cert.display(),
-            "pertiskd https (http/1.1 + http/2)"
+            "pertiskd https (http/1.1 + http/2 + http/3)"
         );
         Some((https_addr, tls.cert.clone(), tls.key.clone()))
     } else {
@@ -148,19 +149,29 @@ pub async fn bind_and_serve(
     };
 
     if let Some((https_addr, cert, key)) = https_addr {
+        let tls_app = http3::with_alt_svc(app, https_addr.port());
         let rustls = RustlsConfig::from_pem_file(&cert, &key)
             .await
             .map_err(|err| std::io::Error::other(err.to_string()))?;
         let handle = axum_server::Handle::new();
         let https_handle = handle.clone();
-        let mut rx = stop_rx;
+        let mut rx = stop_rx.clone();
         tokio::spawn(async move {
             let _ = rx.wait_for(|stop| *stop).await;
             https_handle.graceful_shutdown(Some(Duration::from_secs(5)));
         });
+        let h3_app = tls_app.clone();
+        let h3_cert = cert.clone();
+        let h3_key = key.clone();
+        let h3_stop = stop_rx.clone();
+        tokio::spawn(async move {
+            if let Err(err) = http3::serve(https_addr, &h3_cert, &h3_key, h3_app, h3_stop).await {
+                tracing::warn!(error = %err, "http/3 listener unavailable; https stays on tcp");
+            }
+        });
         let https = axum_server::bind_rustls(https_addr, rustls)
             .handle(handle)
-            .serve(app.into_make_service());
+            .serve(tls_app.into_make_service());
         tokio::select! {
             result = http => result?,
             result = https => result?,

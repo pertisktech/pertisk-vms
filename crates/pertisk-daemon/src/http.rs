@@ -17,7 +17,7 @@ use axum::{Extension, Json};
 use futures_util::{SinkExt, StreamExt};
 use pertisk_api::{
     ChangePasswordRequest, CreateUserRequest, CreateVmRequest, LoginRequest, Role,
-    SetPasswordRequest, openapi_json,
+    SetPasswordRequest, UpdateUserRequest, openapi_json,
 };
 use pertisk_types::{
     AddRepositoryRequest, AttachDiskRequest, AttachIsoRequest, AttachNicRequest, CloneVmRequest,
@@ -158,7 +158,10 @@ pub fn router(service: Service) -> Router {
         .route("/v1/tasks", get(list_tasks))
         .route("/v1/audit", get(list_audit))
         .route("/v1/users", get(list_users).post(create_user))
-        .route("/v1/users/{id}", axum::routing::delete(delete_user))
+        .route(
+            "/v1/users/{id}",
+            axum::routing::patch(update_user).delete(delete_user),
+        )
         .route("/v1/users/{id}/password", post(set_user_password))
         .route("/v1/cluster", get(cluster_status))
         .route("/v1/cluster/join", post(cluster_join))
@@ -1891,16 +1894,37 @@ async fn list_users(State(service): State<Service>) -> Result<impl IntoResponse,
 
 async fn create_user(
     State(service): State<Service>,
+    Extension(actor): Extension<AuthUser>,
     Json(req): Json<CreateUserRequest>,
 ) -> Result<impl IntoResponse, DaemonError> {
-    Ok((StatusCode::CREATED, Json(service.create_user(req)?)))
+    let user = service.create_user(req)?;
+    let _ = service.audit(&actor.username, "user.create", Some(&user.username));
+    Ok((StatusCode::CREATED, Json(user)))
+}
+
+async fn update_user(
+    State(service): State<Service>,
+    Extension(actor): Extension<AuthUser>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateUserRequest>,
+) -> Result<impl IntoResponse, DaemonError> {
+    let user = service.update_user(&id, req)?;
+    let _ = service.audit(&actor.username, "user.update", Some(&user.username));
+    Ok(Json(user))
 }
 
 async fn delete_user(
     State(service): State<Service>,
+    Extension(actor): Extension<AuthUser>,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, DaemonError> {
+    if id == actor.id {
+        return Err(
+            crate::control::ControlError::Message("cannot delete your own account".into()).into(),
+        );
+    }
     service.delete_user(&id)?;
+    let _ = service.audit(&actor.username, "user.delete", Some(&id));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2448,7 +2472,7 @@ mod tests {
         let rustls = axum_server::tls_rustls::RustlsConfig::from_pem_file(&cert, &key)
             .await
             .expect("load pem");
-        let app = router(svc);
+        let app = crate::http3::with_alt_svc(router(svc), addr.port());
         tokio::spawn(async move {
             axum_server::from_tcp_rustls(listener, rustls)
                 .expect("tls listener")
@@ -2469,6 +2493,15 @@ mod tests {
             {
                 Ok(res) => {
                     assert_eq!(res.status(), reqwest::StatusCode::OK);
+                    let alt = res
+                        .headers()
+                        .get(reqwest::header::ALT_SVC)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    assert!(
+                        alt.contains("h3="),
+                        "https must advertise HTTP/3, got Alt-Svc {alt:?}"
+                    );
                     return;
                 }
                 Err(err) => {

@@ -30,6 +30,7 @@ Writes require majority quorum. A node that loses quorum fences itself (stops lo
 **Storage:** default `storage.backend = "replica"` copies sparse files across nodes. Runtime writes stay on the owner and sync on stop / before migrate. **If the owner dies mid-run, unsynced writes can be lost.** Treat replica as lab/single-node. `backend = "zfs"` stores the disk as a local zvol (`zfs` on PATH, `storage.zfs_pool`); that zvol does not move to another node. Production HA needs `backend = "rbd"` (Ceph RBD; `rbd` CLI on PATH). The UI warns when HA is enabled on replica.
 
 Web UI: [http://127.0.0.1:7480/](http://127.0.0.1:7480/)  
+HTTPS: `https://<host>:7443/` (HTTP/1.1, HTTP/2, and HTTP/3 over QUIC). Browsers upgrade through `Alt-Svc`. Console and live-event WebSockets stay on TCP. Open UDP 7443 for HTTP/3.  
 OpenAPI: [http://127.0.0.1:7480/v1/openapi.json](http://127.0.0.1:7480/v1/openapi.json)
 
 **Terraform:** Datacenter → Terraform in the UI, or the provider in `terraform-provider-pertisk-vms/`. Build with `cd terraform-provider-pertisk-vms && go build`, then `dev_overrides` in `~/.terraformrc` (see that README). Resources: `pertisk_vms_vm`, `pertisk_vms_template`, `pertisk_vms_network`, `pertisk_vms_volume`.

@@ -15,7 +15,7 @@ export default function Datacenter() {
     { to: 'settings', label: 'Settings', icon: 'settings' },
   ]
   if (user?.role === 'admin') {
-    tabs.push({ to: 'users', label: 'Permissions', icon: 'users' })
+    tabs.push({ to: 'users', label: 'Admin', icon: 'users' })
   }
 
   return (

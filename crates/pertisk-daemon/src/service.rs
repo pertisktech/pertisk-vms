@@ -282,6 +282,14 @@ impl Service {
         Ok(self.control.create_user(req)?)
     }
 
+    pub fn update_user(
+        &self,
+        id: &str,
+        req: pertisk_api::UpdateUserRequest,
+    ) -> Result<pertisk_api::UserRecord, DaemonError> {
+        Ok(self.control.update_user(id, req)?)
+    }
+
     pub fn delete_user(&self, id: &str) -> Result<(), DaemonError> {
         Ok(self.control.delete_user(id)?)
     }

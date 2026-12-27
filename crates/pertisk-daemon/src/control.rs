@@ -9,7 +9,8 @@ use argon2::password_hash::{
     PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
 };
 use pertisk_api::{
-    AuditEvent, CreateUserRequest, Role, TaskRecord, TaskStatus, TokenResponse, UserRecord,
+    AuditEvent, CreateUserRequest, Role, TaskRecord, TaskStatus, TokenResponse, UpdateUserRequest,
+    UserRecord,
 };
 use rusqlite::{Connection, params};
 use uuid::Uuid;
@@ -156,7 +157,77 @@ impl ControlStore {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    pub fn get_user(&self, id: &str) -> Result<UserRecord, ControlError> {
+        let conn = self.conn.lock().expect("control lock");
+        match conn.query_row(
+            "SELECT id, username, role FROM users WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(UserRecord {
+                    id: row.get(0)?,
+                    username: row.get(1)?,
+                    role: row.get::<_, String>(2)?.parse().unwrap_or(Role::Viewer),
+                })
+            },
+        ) {
+            Ok(user) => Ok(user),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Err(ControlError::UserNotFound(id.into())),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    pub fn update_user(
+        &self,
+        id: &str,
+        req: UpdateUserRequest,
+    ) -> Result<UserRecord, ControlError> {
+        let username = req
+            .username
+            .as_ref()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        if req.username.is_some() && username.is_none() {
+            return Err(ControlError::Message("username required".into()));
+        }
+        if username.is_none() && req.role.is_none() {
+            return Err(ControlError::Message(
+                "provide username and/or role to update".into(),
+            ));
+        }
+
+        let current = self.get_user(id)?;
+        let next_username = username.unwrap_or_else(|| current.username.clone());
+        let next_role = req.role.unwrap_or(current.role);
+
+        if current.role == Role::Admin && next_role != Role::Admin {
+            self.ensure_not_last_admin(id)?;
+        }
+
+        let conn = self.conn.lock().expect("control lock");
+        match conn.execute(
+            "UPDATE users SET username = ?1, role = ?2 WHERE id = ?3",
+            params![next_username, next_role.as_str(), id],
+        ) {
+            Ok(0) => Err(ControlError::UserNotFound(id.into())),
+            Ok(_) => Ok(UserRecord {
+                id: id.to_string(),
+                username: next_username,
+                role: next_role,
+            }),
+            Err(rusqlite::Error::SqliteFailure(err, _))
+                if err.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                Err(ControlError::UserExists(next_username))
+            }
+            Err(err) => Err(err.into()),
+        }
+    }
+
     pub fn delete_user(&self, id: &str) -> Result<(), ControlError> {
+        let user = self.get_user(id)?;
+        if user.role == Role::Admin {
+            self.ensure_not_last_admin(id)?;
+        }
         let conn = self.conn.lock().expect("control lock");
         let n = conn.execute("DELETE FROM users WHERE id = ?1", params![id])?;
         if n == 0 {
@@ -164,6 +235,28 @@ impl ControlStore {
         } else {
             Ok(())
         }
+    }
+
+    fn ensure_not_last_admin(&self, id: &str) -> Result<(), ControlError> {
+        let conn = self.conn.lock().expect("control lock");
+        let admins: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM users WHERE role = ?1",
+            params![Role::Admin.as_str()],
+            |row| row.get(0),
+        )?;
+        if admins <= 1 {
+            let is_admin: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM users WHERE id = ?1 AND role = ?2",
+                params![id, Role::Admin.as_str()],
+                |row| row.get(0),
+            )?;
+            if is_admin > 0 {
+                return Err(ControlError::Message(
+                    "cannot remove or demote the last admin".into(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn change_password(
@@ -487,5 +580,59 @@ mod tests {
         assert!(store.login("admin", "secret").is_err());
         assert!(store.authenticate(&token.token).is_ok());
         store.login("admin", "newer").unwrap();
+    }
+
+    #[test]
+    fn admin_can_update_and_cannot_demote_last_admin() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ControlStore::open(dir.path().join("c.db"), Some("secret")).unwrap();
+        let admin = store.list_users().unwrap().into_iter().next().unwrap();
+        let op = store
+            .create_user(CreateUserRequest {
+                username: "ops".into(),
+                password: "ops1".into(),
+                role: Role::Operator,
+            })
+            .unwrap();
+
+        let updated = store
+            .update_user(
+                &op.id,
+                UpdateUserRequest {
+                    username: Some("ops2".into()),
+                    role: Some(Role::Viewer),
+                },
+            )
+            .unwrap();
+        assert_eq!(updated.username, "ops2");
+        assert_eq!(updated.role, Role::Viewer);
+
+        let err = store
+            .update_user(
+                &admin.id,
+                UpdateUserRequest {
+                    username: None,
+                    role: Some(Role::Operator),
+                },
+            )
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("last admin"),
+            "unexpected error: {err}"
+        );
+
+        store
+            .update_user(
+                &op.id,
+                UpdateUserRequest {
+                    username: None,
+                    role: Some(Role::Admin),
+                },
+            )
+            .unwrap();
+        store.delete_user(&admin.id).unwrap();
+        let remaining = store.list_users().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].role, Role::Admin);
     }
 }
