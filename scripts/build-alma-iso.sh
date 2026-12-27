@@ -97,10 +97,11 @@ RPM="$(ls -1t "$RELEASE_DIR"/pertisk-vms-*.rpm 2>/dev/null | head -n1 || true)"
 [[ -n "$RPM" && -f "$RPM" ]] || die "no RPM in $RELEASE_DIR"
 
 ADD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pertisk-iso-XXXXXX")"
-cleanup() { rm -rf "$ADD_DIR"; }
+VERIFY_DIR=""
+cleanup() { rm -rf "$ADD_DIR" ${VERIFY_DIR:+"$VERIFY_DIR"}; }
 trap cleanup EXIT
 
-mkdir -p "$ADD_DIR/pertisk" "$ADD_DIR/pertisk-webkit"
+mkdir -p "$ADD_DIR/pertisk" "$ADD_DIR/pertisk-webkit" "$ADD_DIR/images"
 cp -f "$RPM" "$ADD_DIR/pertisk/"
 cp -f "$WEBKIT_CACHE"/*.rpm "$ADD_DIR/pertisk-webkit/"
 # Anaconda installs pertisk-vms from file:///run/pertisk-repo (see kickstart %pre).
@@ -120,6 +121,10 @@ chmod +x "$ROOT/packaging/anaconda-branding/build-product-img.sh"
 PRODUCT_IMG="$ADD_DIR/product.img"
 "$ROOT/packaging/anaconda-branding/build-product-img.sh" "$VERSION" "$PRODUCT_IMG"
 [[ -f "$PRODUCT_IMG" ]] || die "failed to build product.img"
+# Ship under /images/product.img in the same mkksiso pass. A second xorriso
+# rewrite of the finished ISO has dropped the UEFI El Torito boot image on
+# some hosts ("no boot loader" on USB).
+cp -f "$PRODUCT_IMG" "$ADD_DIR/images/product.img"
 
 # xorriso writes a full new image ≈ input size + payload; need that free on $RELEASE_DIR.
 ISO_BYTES="$(stat -c%s "$ALMA_ISO" 2>/dev/null || stat -f%z "$ALMA_ISO")"
@@ -138,12 +143,13 @@ CMDLINE="inst.ks=cdrom:/pertisk-node.ks ip=dhcp rd.neednet=1 inst.waitfornet=60 
 echo "=== mkksiso (base=$(basename "$ALMA_ISO")) ==="
 # --ks injects the Kickstart onto the ISO; --add places RPMs at /pertisk/.
 # GRUB menu labels: AlmaLinux → Pertisk Vms.
-# --updates: Anaconda also loads this as an updates.img-style overlay (backup if
-# /images/product.img path is missing or ignored on some media layouts).
+# --updates: also loads product.img as updates.img (cmdline inst.updates=...).
+# --add images: Anaconda auto-loads /images/product.img without a second rewrite.
 mkksiso \
   --ks "$KS" \
   --add "$ADD_DIR/pertisk" \
   --add "$ADD_DIR/pertisk-webkit" \
+  --add "$ADD_DIR/images" \
   --updates "$PRODUCT_IMG" \
   --cmdline "$CMDLINE" \
   --replace "Install AlmaLinux 10.2" "Install Pertisk Vms" \
@@ -154,17 +160,33 @@ mkksiso \
   "$ALMA_ISO" \
   "$OUT_ISO"
 
-# Anaconda auto-loads /images/product.img (pixmaps + .buildstamp product name).
-# mkksiso --add only maps to the ISO root basename, so inject with xorriso.
-echo "=== inject images/product.img ==="
-OUT_TMP="$OUT_ISO.tmp"
-rm -f "$OUT_TMP"
-xorriso -indev "$OUT_ISO" -outdev "$OUT_TMP" -boot_image any replay \
-  -map "$PRODUCT_IMG" /images/product.img
-mv -f "$OUT_TMP" "$OUT_ISO"
 if command -v implantisomd5 >/dev/null; then
   implantisomd5 "$OUT_ISO" >/dev/null || true
 fi
+
+echo "=== verify UEFI bootloader ==="
+VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pertisk-iso-verify-XXXXXX")"
+# UEFI firmware boots the hidden El Torito EFI FAT, not ISO9660 /EFI alone.
+efi_line="$(xorriso -indev "$OUT_ISO" -toc 2>&1 | grep 'EFI image start and size' | head -1 || true)"
+efi_lba="$(printf '%s\n' "$efi_line" | sed -n 's/.*start and size: \([0-9]*\) \* 2048.*/\1/p')"
+efi_secs="$(printf '%s\n' "$efi_line" | sed -n 's/.*, \([0-9]*\) \* 512.*/\1/p')"
+[[ -n "$efi_lba" && -n "$efi_secs" ]] || die "ISO is missing the UEFI El Torito boot image"
+dd if="$OUT_ISO" of="$VERIFY_DIR/efi.fat" bs=2048 skip="$efi_lba" \
+  count="$(( (efi_secs * 512 + 2047) / 2048 ))" status=none
+mkdir -p "$VERIFY_DIR/esp"
+mount -o loop,ro "$VERIFY_DIR/efi.fat" "$VERIFY_DIR/esp"
+[[ -f "$VERIFY_DIR/esp/EFI/BOOT/BOOTX64.EFI" ]] || {
+  umount "$VERIFY_DIR/esp" || true
+  die "UEFI bootloader BOOTX64.EFI missing from El Torito ESP"
+}
+grep -q "Install Pertisk Vms" "$VERIFY_DIR/esp/EFI/BOOT/grub.cfg" || {
+  umount "$VERIFY_DIR/esp" || true
+  die "UEFI GRUB menu is missing Install Pertisk Vms"
+}
+umount "$VERIFY_DIR/esp"
+xorriso -osirrox on -indev "$OUT_ISO" -extract /images/product.img "$VERIFY_DIR/product.img" >/dev/null \
+  || die "ISO is missing /images/product.img"
+echo "UEFI bootloader OK (El Torito ESP + Install Pertisk Vms)"
 
 echo
 echo "=== iso ==="

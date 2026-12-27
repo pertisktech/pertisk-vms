@@ -149,6 +149,14 @@ python3 "$ROOT/packaging/installer/test_kickstart.py" \
   || { echo "FAIL installer kickstart generator"; fail=1; }
 grep -q 'images/product.img' "$ROOT/scripts/build-alma-iso.sh" \
   || { echo "FAIL Alma ISO build must inject Anaconda product.img branding"; fail=1; }
+grep -q -- '--add "$ADD_DIR/images"' "$ROOT/scripts/build-alma-iso.sh" \
+  || { echo "FAIL Alma ISO must add /images/product.img in mkksiso (no second xorriso rewrite)"; fail=1; }
+if grep -qE 'xorriso -indev "\$OUT_ISO".*-boot_image any replay' "$ROOT/scripts/build-alma-iso.sh"; then
+  echo "FAIL Alma ISO must not rewrite the finished ISO with xorriso (breaks UEFI boot)"
+  fail=1
+fi
+grep -q 'BOOTX64.EFI' "$ROOT/scripts/build-alma-iso.sh" \
+  || { echo "FAIL Alma ISO build must verify the UEFI bootloader"; fail=1; }
 grep -q 'Install Pertisk Vms' "$ROOT/scripts/build-alma-iso.sh" \
   || { echo "FAIL Alma ISO build must rebrand GRUB Install menu"; fail=1; }
 [[ -f "$ROOT/packaging/anaconda-branding/pixmaps/sidebar-logo.png" ]] \
@@ -291,8 +299,14 @@ grep -q 'pertisk-zsh-setup' "$ROOT/iso/mkosi.finalize.chroot" \
   || { echo "FAIL mkosi finalize must run zsh setup"; fail=1; }
 grep -q 'pertisk-zsh-setup' "$ROOT/scripts/build-rpm.sh" \
   || { echo "FAIL Alma RPM must ship pertisk-zsh-setup"; fail=1; }
-grep -q '/etc/skel/.zshrc' "$ROOT/packaging/rpm/pertisk-vms.spec" \
-  || { echo "FAIL Alma RPM must ship host .zshrc skel"; fail=1; }
+grep -q '/usr/share/pertisk/skel/.zshrc' "$ROOT/packaging/rpm/pertisk-vms.spec" \
+  || { echo "FAIL Alma RPM must ship host .zshrc under /usr/share/pertisk/skel"; fail=1; }
+if grep -qE '^/etc/skel/\.zshrc$' "$ROOT/packaging/rpm/pertisk-vms.spec"; then
+  echo "FAIL Alma RPM must not own /etc/skel/.zshrc (conflicts with zsh RPM)"
+  fail=1
+fi
+grep -q '/usr/share/pertisk/skel' "$OVERLAY/usr/sbin/pertisk-zsh-setup" \
+  || { echo "FAIL pertisk-zsh-setup must read templates from /usr/share/pertisk/skel"; fail=1; }
 grep -q '^Requires:[[:space:]]*zsh$' "$ROOT/packaging/rpm/pertisk-vms.spec" \
   || { echo "FAIL Alma RPM must require zsh"; fail=1; }
 grep -q 'dnf install' "$OVERLAY/usr/sbin/pertisk-zsh-setup" \

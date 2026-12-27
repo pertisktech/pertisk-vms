@@ -76,7 +76,7 @@ install -d \
   "$PAYLOAD/usr/lib/systemd/system" \
   "$PAYLOAD/usr/lib/systemd/system-preset" \
   "$PAYLOAD/etc/pertisk" \
-  "$PAYLOAD/etc/skel" \
+  "$PAYLOAD/usr/share/pertisk/skel" \
   "$PAYLOAD/etc/modules-load.d" \
   "$PAYLOAD/etc/ssh/sshd_config.d" \
   "$PAYLOAD/etc/NetworkManager/conf.d" \
@@ -96,9 +96,10 @@ for s in pertisk-firstboot pertisk-kvm-check pertisk-host-bridge pertisk-bootfix
   install -m 755 "$OVERLAY/usr/sbin/$s" "$PAYLOAD/usr/sbin/$s"
 done
 
-# Host root/admin shell (Oh My Zsh + Powerlevel10k). Guests do not get these.
-install -m 644 "$OVERLAY/etc/skel/.zshrc" "$PAYLOAD/etc/skel/.zshrc"
-install -m 644 "$OVERLAY/etc/skel/.p10k.zsh" "$PAYLOAD/etc/skel/.p10k.zsh"
+# Host root/admin shell templates. Not under /etc/skel — that path is owned by
+# the zsh RPM and caused a transaction conflict with pertisk-vms.
+install -m 644 "$OVERLAY/etc/skel/.zshrc" "$PAYLOAD/usr/share/pertisk/skel/.zshrc"
+install -m 644 "$OVERLAY/etc/skel/.p10k.zsh" "$PAYLOAD/usr/share/pertisk/skel/.p10k.zsh"
 
 for u in pertiskd.service pertisk-firstboot.service pertisk-net.service \
          pertisk-bootfix.service pertisk-setup.service; do

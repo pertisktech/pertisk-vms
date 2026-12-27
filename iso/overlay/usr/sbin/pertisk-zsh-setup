@@ -7,7 +7,13 @@ set -u
 
 ZSH_DIR="${ZSH_DIR:-/usr/share/oh-my-zsh}"
 P10K_DIR="${ZSH_DIR}/custom/themes/powerlevel10k"
-SKEL=/etc/skel
+# Prefer packaged templates under /usr/share/pertisk/skel so the RPM does not
+# conflict with the distro zsh package's /etc/skel/.zshrc.
+if [[ -f /usr/share/pertisk/skel/.zshrc ]]; then
+  SKEL=/usr/share/pertisk/skel
+else
+  SKEL=/etc/skel
+fi
 export DEBIAN_FRONTEND=noninteractive
 export GIT_TERMINAL_PROMPT=0
 

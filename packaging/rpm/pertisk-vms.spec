@@ -45,8 +45,8 @@ cp -a %{_sourcedir}/payload/. %{buildroot}/
 /usr/sbin/pertisk-fix-hosts
 /usr/sbin/pertisk-fix-dns
 /usr/sbin/pertisk-zsh-setup
-/etc/skel/.zshrc
-/etc/skel/.p10k.zsh
+/usr/share/pertisk/skel/.zshrc
+/usr/share/pertisk/skel/.p10k.zsh
 /usr/lib/systemd/system/pertiskd.service
 /usr/lib/systemd/system/pertisk-firstboot.service
 /usr/lib/systemd/system/pertisk-net.service
